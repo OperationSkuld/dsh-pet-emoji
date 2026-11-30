@@ -2,7 +2,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows x64 | `dsh-pet-emoji-windows-x64.zip` | 解压后运行 `dsh_pet_emoji.exe` |
+| Windows x64 | `dsh-pet-emoji-windows-x64.zip` | 解压后**第一层**就是 `dsh_pet_emoji.exe`，双击即可（整个文件夹一起搬走） |
 | Android | `dsh-pet-emoji-android.apk` | 允许「安装未知来源应用」后安装 |
 | iOS | `dsh-pet-emoji-ios-unsigned.ipa` | **未签名**，需用 AltStore / Sideloadly / 自签证书重签 |
 

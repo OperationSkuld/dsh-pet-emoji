@@ -1,7 +1,7 @@
 name: dsh_pet_emoji
 description: "语义化表情桌宠：唤起对话 → DeepSeek 回复 → 语义标签 → 匹配动画表情。"
 publish_to: "none"
-version: 1.2.1+4
+version: 1.2.2+5
 
 environment:
   sdk: ^3.13.0

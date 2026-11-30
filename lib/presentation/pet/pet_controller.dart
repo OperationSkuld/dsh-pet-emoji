@@ -116,11 +116,14 @@ class PetController extends ChangeNotifier {
   }
 
   void onDragStart() {
+    // 睡着时拖动只是搬家，不算打扰：保持睡觉动画，不播「被拎起来」。
+    if (_sleeping) return;
     final clip = repository.dragClip;
     if (clip != null) _play(clip);
   }
 
   void onDragEnd() {
+    if (_sleeping) return;
     final clip = selector.pickTap(recentIds: _recentIds.toSet());
     _play(clip ?? repository.idleClip);
   }

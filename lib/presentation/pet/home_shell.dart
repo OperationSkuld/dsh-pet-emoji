@@ -220,9 +220,11 @@ class _PetTab extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+              // 和桌面小窗一致：舞台整体等比缩放，装不下就缩，不滚动。
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: PetStage(
                     pet: services.pet,
                     tags: services.tags,

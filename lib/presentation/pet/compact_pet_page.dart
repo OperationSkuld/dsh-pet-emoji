@@ -6,7 +6,10 @@ import '../../platform/pet_window_service.dart';
 import '../theme/app_theme.dart';
 import 'pet_stage.dart';
 
-/// 桌面小窗模式：无边框、置顶，只留宠物与一个迷你输入框。
+/// 桌面小窗模式：无边框、只留宠物与一个迷你输入框。
+///
+/// 纵向是「标题条 / 舞台 / 输入框」三段固定结构，舞台用 `FittedBox` 兜住，
+/// 所以任何窗口尺寸下都不会出现滚动条。
 class CompactPetPage extends StatefulWidget {
   const CompactPetPage({
     super.key,
@@ -99,12 +102,16 @@ class _CompactPetPageState extends State<CompactPetPage> {
                   ),
                 ),
                 Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
-                      ),
+                  // 用 FittedBox 而不是滚动视图：小窗要的是「一屏看全」，
+                  // 一旦出现滚动条就说明有内容被藏起来了。装不下时整体等比
+                  // 缩小（只缩不放），保证永远不滚动、也不溢出。
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: PetStage(
                         pet: widget.services.pet,
                         tags: widget.services.tags,

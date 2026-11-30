@@ -4,6 +4,7 @@ import 'package:dsh_pet_emoji/data/repositories/animation_repository.dart';
 import 'package:dsh_pet_emoji/data/repositories/settings_repository.dart';
 import 'package:dsh_pet_emoji/data/repositories/tag_repository.dart';
 import 'package:dsh_pet_emoji/platform/pet_window_service.dart';
+import 'package:dsh_pet_emoji/presentation/chat/widgets/composer.dart';
 import 'package:dsh_pet_emoji/presentation/widgets/pet_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +25,7 @@ void main() {
       settingsRepository: await SettingsRepository.load(),
     );
 
-    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.physicalSize = const Size(1120, 780);
     tester.view.devicePixelRatio = 1.0;
 
     await tester.pumpWidget(
@@ -40,6 +41,30 @@ void main() {
     expect(services.pet.current.id, idleId, reason: '启动后先待机');
 
     final pet = find.byType(PetView).first;
+
+    // 初始位置：右下角贴边。20px 留白那版用户反馈「离边太远」，
+    // 现在角色的右边缘要压在窗口右边缘上。
+    final home = tester.getRect(pet);
+    expect(
+      (home.right - 1120).abs(),
+      lessThan(2),
+      reason: '初始位置应贴右边缘，实际 right=${home.right}',
+    );
+
+    // 但脚下必须让开输入卡片：角色手势区是不透明的，压上去会吃掉发送按钮的点击
+    final composer = tester.getRect(find.byType(Composer));
+    expect(
+      home.overlaps(composer),
+      isFalse,
+      reason: '桌宠压住了输入框：pet=$home composer=$composer',
+    );
+    expect(
+      (home.bottom - (composer.top - 8)).abs(),
+      lessThan(2),
+      reason: '桌宠应贴在输入框上沿，实际 bottom=${home.bottom} '
+          '输入框 top=${composer.top}',
+    );
+
     final before = tester.getTopLeft(pet);
     await tester.drag(pet, const Offset(-320, -260));
     // 不能用 pumpAndSettle：GIF 持续产帧，永远 settle 不了

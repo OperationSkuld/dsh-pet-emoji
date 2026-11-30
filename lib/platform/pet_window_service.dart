@@ -22,8 +22,14 @@ class PetWindowService {
 
   static const Size chatSize = Size(1120, 780);
   static const Size chatMinimumSize = Size(880, 620);
-  static const Size compactSize = Size(384, 468);
-  static const Size compactMinimumSize = Size(260, 300);
+
+  /// 小窗基准尺寸（1× 倍率下）。
+  ///
+  /// 曾经是 384×468：气泡 + 本体 + 标签 + 操作条 + 迷你输入框加起来大概要
+  /// 490 高，装不下就冒出滚动条。这里按「1× 也不滚动」留足余量，同时把
+  /// 控件本身按可用高度等比缩小（见 `CompactPetPage` 的 `FittedBox`）。
+  static const Size compactSize = Size(440, 600);
+  static const Size compactMinimumSize = Size(340, 440);
 
   bool _compact = false;
 

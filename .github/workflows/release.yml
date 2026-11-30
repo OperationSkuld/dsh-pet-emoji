@@ -42,28 +42,29 @@ jobs:
         run: |
           $src = "build/windows/x64/runner/Release"
           $out = Join-Path $PWD "$env:APP_NAME-windows-x64.zip"
-          # 解压后必须是一个干净的顶层目录。以前直接 `7z a $out "$src\*"`，
-          # 7z 按当前目录存相对路径，于是包里多绕了 build/windows/x64/runner/Release 三层，
-          # 用户解压完只看到一个 build 文件夹，以为包坏了。
-          $stage = Join-Path $env:RUNNER_TEMP $env:APP_NAME-windows-x64
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item -Path "$src/*" -Destination $stage -Recurse -Force
+          # 以 Release 目录本身为根打包，包里只有 exe / data / dll 这一层。
+          # 曾经先套一个 dsh-pet-emoji-windows-x64/ 外壳目录，但 Windows 资源
+          # 管理器「全部解压」会按 zip 名再建一个同名文件夹，实际变成两层，
+          # 用户得连点两次才看到 exe；直接平铺就只剩一层。
           $sevenZip = "C:\Program Files\7-Zip\7z.exe"
           if (Test-Path $sevenZip) {
             # 7z 的 deflate 比 Compress-Archive 更紧，素材包能省几 MB
-            Push-Location (Split-Path $stage)
-            try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 $out (Split-Path $stage -Leaf) }
+            Push-Location $src
+            try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 $out * }
             finally { Pop-Location }
           } else {
-            Compress-Archive -Path $stage -DestinationPath $out -CompressionLevel Optimal
+            Compress-Archive -Path "$src/*" -DestinationPath $out -CompressionLevel Optimal
           }
-          # 自检结构：exe 必须在顶层目录里，别再产出「解压后找不到程序」的包
+          # 自检结构：exe 必须在压缩包根目录，且不能有任何外层目录
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead($out)
           try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
-          $expected = "$env:APP_NAME-windows-x64/dsh_pet_emoji.exe"
-          if ($names -notcontains $expected) {
-            throw "压缩包结构不正确：顶层缺少 $expected；实际前几项 = $($names[0..4] -join ', ')"
+          if ($names -notcontains "dsh_pet_emoji.exe") {
+            throw "压缩包结构不正确：根目录缺少 dsh_pet_emoji.exe；实际前几项 = $($names[0..4] -join ', ')"
+          }
+          $nested = @($names | Where-Object { $_ -like "build/*" -or $_ -like "$env:APP_NAME-windows-x64/*" })
+          if ($nested.Count -gt 0) {
+            throw "压缩包不能有外层目录：$($nested[0])"
           }
           Get-Item $out | Select-Object Name, Length
 
