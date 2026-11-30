@@ -25,8 +25,8 @@ class AppSettings {
     this.llmSemanticTagging = false,
     this.showSemanticPanel = false,
     this.petZoom = 1,
-    this.petOffsetX = -1,
-    this.petOffsetY = -1,
+    this.petAnchorX = -1,
+    this.petAnchorY = -1,
     this.petWindowBackground = PetWindowBackground.card,
     this.speechBubble = true,
   });
@@ -49,10 +49,15 @@ class AppSettings {
   /// 只允许这两档，避免半像素缩放把画面插值糊掉——见 [normalizedPetZoom]。
   final double petZoom;
 
-  /// 浮动桌宠在窗口内的左上角位置（逻辑像素）。-1 表示尚未拖动过，
-  /// 由界面按「右下角留白 20」的默认位置摆放。
-  final double petOffsetX;
-  final double petOffsetY;
+  /// 浮动桌宠在窗口里的位置，用**可用空间的比例**表示：0 = 贴左/上，1 = 贴右/下。
+  ///
+  /// 存比例而不是像素是有意的：桌宠可以拖动，但窗口尺寸随时会变（用户拉伸、
+  /// 进/出「桌面小窗」、切倍率、换素材改变角色尺寸）。存像素的话，右下角的
+  /// 桌宠在窗口放大后会停在半空；存比例则始终留在同一个角落。
+  ///
+  /// -1 表示还没拖过，固定贴右下角。
+  final double petAnchorX;
+  final double petAnchorY;
   final PetWindowBackground petWindowBackground;
 
   /// 桌宠是否冒气泡转述回复。
@@ -76,7 +81,7 @@ class AppSettings {
   }
 
   /// 是否已经记录过浮动位置。
-  bool get hasPetOffset => petOffsetX >= 0 && petOffsetY >= 0;
+  bool get hasPetAnchor => petAnchorX >= 0 && petAnchorY >= 0;
 
   AppSettings copyWith({
     String? apiKey,
@@ -86,8 +91,8 @@ class AppSettings {
     bool? llmSemanticTagging,
     bool? showSemanticPanel,
     double? petZoom,
-    double? petOffsetX,
-    double? petOffsetY,
+    double? petAnchorX,
+    double? petAnchorY,
     PetWindowBackground? petWindowBackground,
     bool? speechBubble,
   }) {
@@ -99,8 +104,8 @@ class AppSettings {
       llmSemanticTagging: llmSemanticTagging ?? this.llmSemanticTagging,
       showSemanticPanel: showSemanticPanel ?? this.showSemanticPanel,
       petZoom: petZoom ?? this.petZoom,
-      petOffsetX: petOffsetX ?? this.petOffsetX,
-      petOffsetY: petOffsetY ?? this.petOffsetY,
+      petAnchorX: petAnchorX ?? this.petAnchorX,
+      petAnchorY: petAnchorY ?? this.petAnchorY,
       petWindowBackground: petWindowBackground ?? this.petWindowBackground,
       speechBubble: speechBubble ?? this.speechBubble,
     );

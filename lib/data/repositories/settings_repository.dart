@@ -20,6 +20,10 @@ class SettingsRepository {
   static const _kPetZoom = 'dsh.petZoom';
   /// 兼容旧键：早先存的是 0.8~1.6 的连续缩放。
   static const _kLegacyPetScale = 'dsh.petScale';
+  /// 桌宠位置：可用空间内的比例（0..1），窗口缩放时不会跑掉。
+  static const _kPetAnchorX = 'dsh.petAnchorX';
+  static const _kPetAnchorY = 'dsh.petAnchorY';
+  /// 旧键：存的是绝对像素，窗口变大后桌宠就留在半空，1.2.3 起弃用。
   static const _kPetOffsetX = 'dsh.petOffsetX';
   static const _kPetOffsetY = 'dsh.petOffsetY';
   static const _kPetBackground = 'dsh.petBackground';
@@ -40,8 +44,8 @@ class SettingsRepository {
           prefs.getDouble(_kPetZoom) ??
           prefs.getDouble(_kLegacyPetScale) ??
           1,
-      petOffsetX: prefs.getDouble(_kPetOffsetX) ?? -1,
-      petOffsetY: prefs.getDouble(_kPetOffsetY) ?? -1,
+      petAnchorX: prefs.getDouble(_kPetAnchorX) ?? -1,
+      petAnchorY: prefs.getDouble(_kPetAnchorY) ?? -1,
       petWindowBackground: PetWindowBackground.parse(
         prefs.getString(_kPetBackground),
       ),
@@ -60,8 +64,11 @@ class SettingsRepository {
       _prefs.setBool(_kLlmTagging, settings.llmSemanticTagging),
       _prefs.setBool(_kSemanticPanel, settings.showSemanticPanel),
       _prefs.setDouble(_kPetZoom, settings.petZoom),
-      _prefs.setDouble(_kPetOffsetX, settings.petOffsetX),
-      _prefs.setDouble(_kPetOffsetY, settings.petOffsetY),
+      _prefs.setDouble(_kPetAnchorX, settings.petAnchorX),
+      _prefs.setDouble(_kPetAnchorY, settings.petAnchorY),
+      // 旧像素坐标顺手清掉：留着也不会再被读，但免得以后有人当它是有效数据
+      _prefs.remove(_kPetOffsetX),
+      _prefs.remove(_kPetOffsetY),
       _prefs.setString(_kPetBackground, settings.petWindowBackground.name),
       _prefs.setBool(_kSpeech, settings.speechBubble),
     ]);

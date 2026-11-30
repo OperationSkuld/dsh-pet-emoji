@@ -30,22 +30,29 @@ void main() {
   });
 
   group('浮动位置', () {
-    test('默认未拖动时是 -1 哨兵', () {
+    test('默认未拖动时是 -1 哨兵（贴右下角）', () {
       const settings = AppSettings();
-      expect(settings.petOffsetX, -1);
-      expect(settings.hasPetOffset, isFalse);
+      expect(settings.petAnchorX, -1);
+      expect(settings.petAnchorY, -1);
+      expect(settings.hasPetAnchor, isFalse);
     });
 
-    test('记录过后视为已定位', () {
-      const settings = AppSettings(petOffsetX: 120, petOffsetY: 80);
-      expect(settings.hasPetOffset, isTrue);
+    test('记录过比例后视为已定位', () {
+      // 1 表示贴右/下边：存的是「可用空间的比例」，不是像素
+      const settings = AppSettings(petAnchorX: 1, petAnchorY: 1);
+      expect(settings.hasPetAnchor, isTrue);
+
+      const middle = AppSettings(petAnchorX: 0.42, petAnchorY: 0.6);
+      expect(middle.hasPetAnchor, isTrue);
     });
 
     test('copyWith 能单独更新位置而保留倍率', () {
       const settings = AppSettings(petZoom: 0.5);
-      final moved = settings.copyWith(petOffsetX: 40, petOffsetY: 60);
+      final moved = settings.copyWith(petAnchorX: 0.2, petAnchorY: 0.3);
       expect(moved.petZoom, 0.5);
-      expect(moved.hasPetOffset, isTrue);
+      expect(moved.petAnchorX, 0.2);
+      expect(moved.petAnchorY, 0.3);
+      expect(moved.hasPetAnchor, isTrue);
     });
   });
 }

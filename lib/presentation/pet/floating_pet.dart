@@ -11,7 +11,10 @@ import 'pet_bubble.dart';
 /// 浮动桌宠：悬浮在对话界面之上，可在窗口内任意拖动。
 ///
 /// 取代了早先右侧固定 336px 的桌宠侧栏——对话区因此拿到整窗宽度。
-/// 位置会写回设置（`petOffsetX/Y`），下次启动还在原处。
+///
+/// 位置按**可用空间的比例**保存（`petAnchorX/Y`，0 = 贴左/上，1 = 贴右/下），
+/// 不是像素坐标：窗口拉大、缩小、进/出小窗、切倍率之后，桌宠还是待在同一角落，
+/// 而不是停在原来那串像素上（那样窗口一变它就吊在半空了）。
 ///
 /// 交互：
 ///   - 拖动本体：整只宠物跟着走，拖的时候播「被拎起来」的表情；
@@ -34,12 +37,21 @@ class FloatingPet extends StatefulWidget {
 }
 
 class _FloatingPetState extends State<FloatingPet> {
-  /// 角色到气泡的间距，以及贴边时保留的可用宽度余量。
+  /// 贴边时保留的可用宽度余量。
   ///
   /// 这里的 20 是「角色边缘」到目标边缘的距离——PetView 已经裁掉了画布上的
   /// 透明留白，所以摆出来就是眼睛看到的 20，不会被素材边距放大。
   static const double _margin = 20;
+
+  /// 角色到气泡的间距。
   static const double _gapAbovePet = 20;
+
+  /// 角色到脚下操作条的间距。
+  ///
+  /// 操作条原来是叠在角色脚上的（为了做到「贴底角」），结果盖住了裙摆，
+  /// 现在改成排在角色下面真正占位；这 10 加上 PetView 自带的投影，
+  /// 眼睛看到的就是「按钮在影子下面一点」，不会压到角色。
+  static const double _gapBelowPet = 10;
 
   /// 底部输入区给桌宠让出的高度。
   ///
@@ -50,16 +62,14 @@ class _FloatingPetState extends State<FloatingPet> {
 
   final GlobalKey _contentKey = GlobalKey();
 
-  Offset? _pos;
+  /// 位置比例：0 = 贴左/上，1 = 贴右/下。默认贴右下角。
+  Offset _anchor = const Offset(1, 1);
 
-  /// 还没被用户拖过：位置每帧按「右下角贴边」实时算。
+  /// 角色 + 操作条这一块的尺寸（不含气泡，气泡是浮层）。
   ///
-  /// 不能用一次性的初始坐标——首帧内容尺寸还只是估值，等真实尺寸量出来后
-  /// 位置就偏了，看着就不贴边了。
-  bool _docked = true;
-
-  /// 内容尺寸的初始估值（气泡 + 本体），首帧之后由 [_measure] 用真实尺寸覆盖。
-  Size _content = const Size(250, 320);
+  /// 首帧只是估值，之后由 [_measure] 用真实尺寸覆盖；它决定纵向还能上移多少，
+  /// 量错了会看到桌宠「跳一下」。
+  Size _content = const Size(250, 330);
   Size _viewport = Size.zero;
   bool _hovering = false;
   bool _dragging = false;
@@ -84,13 +94,38 @@ class _FloatingPetState extends State<FloatingPet> {
     return math.min(natural, limit);
   }
 
+  /// 本体在列内居中带来的水平偏移。
+  ///
+  /// 列宽由气泡（最小 240）决定，可能比本体宽；贴右时要补回这半个差值，
+  /// 否则贴边的是列、角色右边还差一截。
+  double get _petInsetX => math.max(0.0, (_columnWidth - _petWidth) / 2);
+
+  /// 横向活动范围以**本体**为准：本体左右边缘能贴到窗口两边。
+  double get _travelX => math.max(0.0, _viewport.width - _petWidth);
+
+  /// 纵向活动范围以「角色 + 操作条」为准，底部让开输入区。
+  ///
+  /// 用整块而不是只看角色：贴底时让开输入框的是最下面的操作条，不是角色本体。
+  double get _travelY =>
+      math.max(0.0, _viewport.height - _content.height - _bottomReserve);
+
+  /// 这一块的左上角——每帧由 [_anchor] 和当前尺寸算出来，不落成像素坐标。
+  ///
+  /// 所以窗口一变，它就顺着比例重新落回同一个角落；气泡是浮层，不影响这里。
+  Offset get _columnTopLeft => Offset(
+    _anchor.dx * _travelX - _petInsetX,
+    _anchor.dy * _travelY,
+  );
+
   @override
   void initState() {
     super.initState();
     final settings = _services.settings;
-    if (settings.hasPetOffset) {
-      _pos = Offset(settings.petOffsetX, settings.petOffsetY);
-      _docked = false;
+    if (settings.hasPetAnchor) {
+      _anchor = Offset(
+        settings.petAnchorX.clamp(0.0, 1.0).toDouble(),
+        settings.petAnchorY.clamp(0.0, 1.0).toDouble(),
+      );
     }
     _services.addListener(_onSettingsChanged);
   }
@@ -103,10 +138,9 @@ class _FloatingPetState extends State<FloatingPet> {
 
   void _onSettingsChanged() => setState(() {});
 
-  /// 量出内容尺寸（气泡 + 本体），用于边界钳制与默认位置。
+  /// 量出「角色 + 操作条」这一块的尺寸，位置靠它算贴底与可移动范围。
   ///
-  /// 整个浮动块是**底边锚定**的（气泡出现时向上长，不推着桌宠往下跑），
-  /// 所以尺寸变化时同步把 [_pos] 上移同样的量，底边保持不动。
+  /// 量的是列本身，气泡不在里面——所以对话冒气泡不会触发重新定位。
   void _measure() {
     final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -114,57 +148,39 @@ class _FloatingPetState extends State<FloatingPet> {
     if (size == _content) return;
     // 布局期不能直接 setState，挪到帧末。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !box.hasSize) return;
-      setState(() {
-        final grew = box.size.height - _content.height;
-        _content = box.size;
-        final pos = _pos;
-        if (!_docked && pos != null && grew != 0) {
-          _pos = _clamp(Offset(pos.dx, math.max(0.0, pos.dy - grew)));
-        }
-      });
+      if (!mounted) return;
+      setState(() => _content = size);
     });
   }
-
-  Offset _clamp(Offset raw) {
-    final maxX = math.max(0.0, _viewport.width - _content.width);
-    final maxY = math.max(0.0, _viewport.height - _content.height);
-    return Offset(
-      raw.dx.clamp(0.0, maxX).toDouble(),
-      raw.dy.clamp(0.0, maxY).toDouble(),
-    );
-  }
-
-  /// 右下角贴边：**角色本体**的右边压到窗口右边缘，脚下贴着输入卡片上沿。
-  ///
-  /// 角色在列内居中，列宽可能比角色宽（气泡最小 240），所以横向要补上
-  /// 半个（列宽 − 角色宽）的偏移；纵向让开 [_bottomReserve] 的输入区，
-  /// 否则角色会盖住并挡住发送按钮。
-  Offset _defaultPosition() => Offset(
-    math.max(0.0, _viewport.width - (_columnWidth + _petWidth) / 2),
-    math.max(0.0, _viewport.height - _content.height - _bottomReserve),
-  );
 
   void _startDrag() {
-    setState(() {
-      _dragging = true;
-      _docked = false;
-    });
+    setState(() => _dragging = true);
     _services.pet.onDragStart();
   }
 
   void _updateDrag(Offset delta) {
-    final current = _pos ?? _defaultPosition();
-    setState(() => _pos = _clamp(current + delta));
+    final next = _columnTopLeft + delta;
+    final petLeft = next.dx + _petInsetX;
+    setState(() {
+      _anchor = Offset(
+        _travelX > 0
+            ? (petLeft.clamp(0.0, _travelX) / _travelX).toDouble()
+            : _anchor.dx,
+        _travelY > 0
+            ? (next.dy.clamp(0.0, _travelY) / _travelY).toDouble()
+            : _anchor.dy,
+      );
+    });
   }
 
   Future<void> _endDrag() async {
     setState(() => _dragging = false);
     _services.pet.onDragEnd();
-    final pos = _pos;
-    if (pos == null) return;
     await _services.updateSettings(
-      _services.settings.copyWith(petOffsetX: pos.dx, petOffsetY: pos.dy),
+      _services.settings.copyWith(
+        petAnchorX: _anchor.dx,
+        petAnchorY: _anchor.dy,
+      ),
     );
   }
 
@@ -184,10 +200,7 @@ class _FloatingPetState extends State<FloatingPet> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _viewport = Size(constraints.maxWidth, constraints.maxHeight);
-        final pos = _docked
-            ? _defaultPosition()
-            : _clamp(_pos ?? _defaultPosition());
-        _pos = pos;
+        final pos = _columnTopLeft;
 
         return Stack(
           children: [
@@ -212,12 +225,34 @@ class _FloatingPetState extends State<FloatingPet> {
                         // 宽度必须显式给定：Positioned 只给 left/top 时，
                         // Stack 不会给子树任何宽度约束，Column 会被撑成无限宽。
                         width: _columnWidth,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                        // 气泡**浮在**角色上方，不是 Column 里的一行。
+                        //
+                        // 它是这里唯一尺寸会突变的东西（来一句话就高一截）。
+                        // 放进 Column 的话，整列高度一变，按比例算出来的位置就跟
+                        // 着变——桌宠没被拖到角落时，每句话都会让它上下蹦一下。
+                        // 挪成浮层之后列高只跟角色和操作条有关，气泡向上长，
+                        // 角色纹丝不动。
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            PetBubbleHost(text: _services.pet.bubble),
-                            const SizedBox(height: _gapAbovePet),
-                            _buildPetBody(),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              // 角色与操作条共用同一条中线：换素材导致角色
+                              // 宽度变化时，脚下的按钮跟着实时重新居中。
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                _buildPetBody(),
+                                const SizedBox(height: _gapBelowPet),
+                                _buildToolbar(),
+                              ],
+                            ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              // 列高 + 间距 = 角色头顶再往上 20，与改版前一致
+                              bottom: _content.height + _gapAbovePet,
+                              child: PetBubbleHost(text: _services.pet.bubble),
+                            ),
                           ],
                         ),
                       ),
@@ -232,45 +267,35 @@ class _FloatingPetState extends State<FloatingPet> {
     );
   }
 
-  /// 角色本体 + 悬停工具条。
-  ///
-  /// 工具条是**叠在角色脚下**的，不占额外高度——否则桌宠永远浮在离输入框
-  /// 几十像素的地方，「贴底角」就做不到。它只在悬停时淡入，平时透明且
-  /// ignore 指针，不会挡住点击；拖动时收起来，免得挡住脚下的角色。
+  /// 角色本体：可拖动、可点击。
   Widget _buildPetBody() {
     final pet = _services.pet;
-    return SizedBox(
-      width: _petWidth,
-      child: Stack(
-        children: [
-          MouseRegion(
-            cursor: _dragging
-                ? SystemMouseCursors.grabbing
-                : SystemMouseCursors.grab,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: pet.onTap,
-              onDoubleTap: pet.toggleSleep,
-              onPanStart: (_) => _startDrag(),
-              onPanUpdate: (details) => _updateDrag(details.delta),
-              onPanEnd: (_) => _endDrag(),
-              onPanCancel: _endDrag,
-              child: PetView(clip: pet.current, zoom: _zoom, showShadow: true),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _buildToolbar(),
-          ),
-        ],
+    return MouseRegion(
+      cursor: _dragging
+          ? SystemMouseCursors.grabbing
+          : SystemMouseCursors.grab,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: pet.onTap,
+        onDoubleTap: pet.toggleSleep,
+        onPanStart: (_) => _startDrag(),
+        onPanUpdate: (details) => _updateDrag(details.delta),
+        onPanEnd: (_) => _endDrag(),
+        onPanCancel: _endDrag,
+        child: SizedBox(
+          width: _petWidth,
+          child: PetView(clip: pet.current, zoom: _zoom, showShadow: true),
+        ),
       ),
     );
   }
 
+  /// 角色脚下的操作条。
+  ///
+  /// 它排在角色下面**真正占位**（不叠在脚上），所以按钮不会盖住裙摆；
+  /// 透明时也留着位置，免得悬停时整只桌宠上下跳。拖动时先收起——那时指针
+  /// 被拖动手势接管，按钮既点不到、又挡在脚下。
   Widget _buildToolbar() {
-    // 拖动时先收起：这时指针被拖动手势接管，按钮既点不到、又挡在脚下。
     final visible = _hovering && !_dragging;
     return AnimatedOpacity(
       opacity: visible ? 1 : 0,
