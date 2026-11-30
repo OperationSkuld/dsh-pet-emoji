@@ -21,8 +21,16 @@ class SettingsRepository {
   /// 兼容旧键：早先存的是 0.8~1.6 的连续缩放。
   static const _kLegacyPetScale = 'dsh.petScale';
   /// 桌宠位置：可用空间内的比例（0..1），窗口缩放时不会跑掉。
-  static const _kPetAnchorX = 'dsh.petAnchorX';
-  static const _kPetAnchorY = 'dsh.petAnchorY';
+  ///
+  /// 带 `.v2`：1.2.4 起纵向活动范围从「输入框上方」放开到整个窗口，
+  /// 同一个数值代表的落点变了（1 以前是输入框上沿，现在是窗口最下沿），
+  /// 而旧范围要靠当时的窗口高度才换算得回来。换算不了就不硬凑，
+  /// 换个键让旧值自然失效，一次性回到默认右下角。
+  static const _kPetAnchorX = 'dsh.petAnchorX.v2';
+  static const _kPetAnchorY = 'dsh.petAnchorY.v2';
+  /// 旧键（1.2.3 及以前，比例按「让开输入区」的范围算）。
+  static const _kLegacyPetAnchorX = 'dsh.petAnchorX';
+  static const _kLegacyPetAnchorY = 'dsh.petAnchorY';
   /// 旧键：存的是绝对像素，窗口变大后桌宠就留在半空，1.2.3 起弃用。
   static const _kPetOffsetX = 'dsh.petOffsetX';
   static const _kPetOffsetY = 'dsh.petOffsetY';
@@ -69,6 +77,9 @@ class SettingsRepository {
       // 旧像素坐标顺手清掉：留着也不会再被读，但免得以后有人当它是有效数据
       _prefs.remove(_kPetOffsetX),
       _prefs.remove(_kPetOffsetY),
+      // 旧的比例键同理（活动范围变过，数值不可换算）
+      _prefs.remove(_kLegacyPetAnchorX),
+      _prefs.remove(_kLegacyPetAnchorY),
       _prefs.setString(_kPetBackground, settings.petWindowBackground.name),
       _prefs.setBool(_kSpeech, settings.speechBubble),
     ]);

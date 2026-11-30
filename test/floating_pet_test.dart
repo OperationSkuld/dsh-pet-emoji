@@ -189,6 +189,35 @@ void main() {
       reason: '换素材后操作条压住了角色：toolbar=$toolbarAfter pet=$petAfter',
     );
 
+    // 5) 拖动范围是整个窗口：一直往下拖，能落到窗口最下沿
+    //    （以前纵向范围减掉了输入区 163，角色拖到输入框上沿就到底了）
+    final beforeDown = tester.getRect(find.byType(PetView).first);
+    await tester.drag(find.byType(PetView).first, const Offset(0, 500));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final dropped = tester.getRect(find.byType(PetView).first);
+    expect(
+      dropped.top - beforeDown.top,
+      greaterThan(150),
+      reason: '往下拖不动：before=$beforeDown after=$dropped',
+    );
+    final droppedToolbar = tester.getRect(
+      find
+          .ancestor(of: find.byTooltip('摸摸'), matching: find.byType(Wrap))
+          .first,
+    );
+    expect(
+      (droppedToolbar.bottom - 940).abs(),
+      lessThan(2),
+      reason: '没有落到窗口最下沿：toolbar.bottom=${droppedToolbar.bottom}',
+    );
+    expect(
+      services.settings.petAnchorY,
+      closeTo(1, 0.01),
+      reason: '拖到底应存成「贴下」的比例',
+    );
+
     await tester.pumpWidget(const SizedBox.shrink());
     services.dispose();
     tester.view.resetPhysicalSize();

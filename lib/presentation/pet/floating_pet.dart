@@ -53,17 +53,24 @@ class _FloatingPetState extends State<FloatingPet> {
   /// 眼睛看到的就是「按钮在影子下面一点」，不会压到角色。
   static const double _gapBelowPet = 10;
 
-  /// 底部输入区给桌宠让出的高度。
+  /// 底部输入区的高度，**只用于算默认落点**，不再限制拖动范围。
   ///
   /// 浮动桌宠与对话页共用同一个 Stack：输入卡片 113 + 底部提示 24 + 内边距 18
   /// 合计 155（1120×780 与 1000×620 实测一致），再加 8 的视觉间隙。
-  /// 留不够的话角色会压在发送按钮上——它的手势区是不透明的，会把点击全吃掉。
+  /// 默认停在这里之上，免得一启动就压在发送按钮上——角色的手势区是不透明的，
+  /// 压上去会把点击全吃掉。用户自己往下拖是对他意愿的尊重，不做阻拦。
   static const double _bottomReserve = 163;
 
   final GlobalKey _contentKey = GlobalKey();
 
   /// 位置比例：0 = 贴左/上，1 = 贴右/下。默认贴右下角。
   Offset _anchor = const Offset(1, 1);
+
+  /// 用户有没有自己摆过位置。
+  ///
+  /// 没摆过时纵向不用 [_anchor]，而是每帧按「贴下、让开输入区」现算——
+  /// 拖动范围既然是整个窗口，锚点 1 就等于窗口最下沿，默认落点必须另算。
+  bool _customized = false;
 
   /// 角色 + 操作条这一块的尺寸（不含气泡，气泡是浮层）。
   ///
@@ -103,18 +110,32 @@ class _FloatingPetState extends State<FloatingPet> {
   /// 横向活动范围以**本体**为准：本体左右边缘能贴到窗口两边。
   double get _travelX => math.max(0.0, _viewport.width - _petWidth);
 
-  /// 纵向活动范围以「角色 + 操作条」为准，底部让开输入区。
+  /// 纵向活动范围：**整个窗口**。
   ///
-  /// 用整块而不是只看角色：贴底时让开输入框的是最下面的操作条，不是角色本体。
-  double get _travelY =>
-      math.max(0.0, _viewport.height - _content.height - _bottomReserve);
+  /// 以前这里减掉了 [_bottomReserve]，角色拖到输入框上沿就到底了，看着像
+  /// 「下半截拖不进去」。现在只按这一块的高度算，整块能一直落到窗口最下沿；
+  /// 默认落点另算（见 [_dockedAnchorY]），两件事分开。
+  double get _travelY => math.max(0.0, _viewport.height - _content.height);
 
-  /// 这一块的左上角——每帧由 [_anchor] 和当前尺寸算出来，不落成像素坐标。
+  /// 没被摆过位置时的纵向锚点：贴下，但让开底部输入区。
+  ///
+  /// 换算成比例而不是像素，这样窗口变高变矮它都跟着走，始终停在输入框上沿。
+  double get _dockedAnchorY {
+    final travel = _travelY;
+    if (travel <= 0) return 1;
+    return ((travel - _bottomReserve) / travel).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// 实际生效的锚点：摆过就用存下来的，没摆过就每帧算默认落点。
+  Offset get _effectiveAnchor =>
+      Offset(_anchor.dx, _customized ? _anchor.dy : _dockedAnchorY);
+
+  /// 这一块的左上角——每帧由锚点和当前尺寸算出来，不落成像素坐标。
   ///
   /// 所以窗口一变，它就顺着比例重新落回同一个角落；气泡是浮层，不影响这里。
   Offset get _columnTopLeft => Offset(
-    _anchor.dx * _travelX - _petInsetX,
-    _anchor.dy * _travelY,
+    _effectiveAnchor.dx * _travelX - _petInsetX,
+    _effectiveAnchor.dy * _travelY,
   );
 
   @override
@@ -126,6 +147,7 @@ class _FloatingPetState extends State<FloatingPet> {
         settings.petAnchorX.clamp(0.0, 1.0).toDouble(),
         settings.petAnchorY.clamp(0.0, 1.0).toDouble(),
       );
+      _customized = true;
     }
     _services.addListener(_onSettingsChanged);
   }
@@ -162,6 +184,8 @@ class _FloatingPetState extends State<FloatingPet> {
     final next = _columnTopLeft + delta;
     final petLeft = next.dx + _petInsetX;
     setState(() {
+      // 一旦动过，就按用户放的位置存，默认落点不再参与。
+      _customized = true;
       _anchor = Offset(
         _travelX > 0
             ? (petLeft.clamp(0.0, _travelX) / _travelX).toDouble()
