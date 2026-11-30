@@ -2,6 +2,17 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.1] - 2026-11-30
+
+### 修复
+
+- **Windows 安装包多绕了三层目录**：发布流程用
+  `7z a ... "build\windows\x64\runner\Release\*"` 打包，而 7z 是**按当前目录**保存
+  相对路径的，于是包里全部条目都带着 `build/windows/x64/runner/Release/` 前缀。
+  用户解压后只看到一个 `build` 文件夹，exe 藏在三层目录深处，很容易被当成「包坏了」。
+  现在先把产物归拢到 `dsh-pet-emoji-windows-x64/` 再压，并在打包步骤里自检顶层必须
+  有 `dsh_pet_emoji.exe`，结构不对就直接让构建失败——不再产出这种包。
+
 ## [1.2.0] - 2026-11-26
 
 ### 新增

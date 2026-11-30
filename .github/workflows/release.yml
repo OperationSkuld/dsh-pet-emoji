@@ -41,13 +41,29 @@ jobs:
         shell: pwsh
         run: |
           $src = "build/windows/x64/runner/Release"
-          $out = "$env:APP_NAME-windows-x64.zip"
+          $out = Join-Path $PWD "$env:APP_NAME-windows-x64.zip"
+          # 解压后必须是一个干净的顶层目录。以前直接 `7z a $out "$src\*"`，
+          # 7z 按当前目录存相对路径，于是包里多绕了 build/windows/x64/runner/Release 三层，
+          # 用户解压完只看到一个 build 文件夹，以为包坏了。
+          $stage = Join-Path $env:RUNNER_TEMP $env:APP_NAME-windows-x64
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Path "$src/*" -Destination $stage -Recurse -Force
           $sevenZip = "C:\Program Files\7-Zip\7z.exe"
           if (Test-Path $sevenZip) {
             # 7z 的 deflate 比 Compress-Archive 更紧，素材包能省几 MB
-            & $sevenZip a -tzip -mx=9 -bso0 -bsp0 $out "$src\*"
+            Push-Location (Split-Path $stage)
+            try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 $out (Split-Path $stage -Leaf) }
+            finally { Pop-Location }
           } else {
-            Compress-Archive -Path "$src/*" -DestinationPath $out -CompressionLevel Optimal
+            Compress-Archive -Path $stage -DestinationPath $out -CompressionLevel Optimal
+          }
+          # 自检结构：exe 必须在顶层目录里，别再产出「解压后找不到程序」的包
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($out)
+          try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+          $expected = "$env:APP_NAME-windows-x64/dsh_pet_emoji.exe"
+          if ($names -notcontains $expected) {
+            throw "压缩包结构不正确：顶层缺少 $expected；实际前几项 = $($names[0..4] -join ', ')"
           }
           Get-Item $out | Select-Object Name, Length
 
