@@ -140,6 +140,8 @@ class _CompactPetPageState extends State<CompactPetPage> {
                             controller: _input,
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _send(),
+                            onTapOutside: (_) =>
+                                FocusManager.instance.primaryFocus?.unfocus(),
                             style: const TextStyle(fontSize: 13),
                             decoration: const InputDecoration(
                               isDense: true,

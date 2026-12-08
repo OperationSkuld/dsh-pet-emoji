@@ -87,52 +87,68 @@ class _ChatPageState extends State<ChatPage> {
         final messages = _chat.messages;
         return Column(
           children: [
+            // 顶部标题栏自己吃安全区：白色底一直铺到状态栏底下，图标与文字
+            // 落在挖孔/刘海下方。桌面端 padding 为 0，等于没加。
             if (widget.showHeader)
-              _HeaderBar(
-                chat: _chat,
-                services: widget.services,
-                onOpenSettings: widget.onOpenSettings,
-                onOpenGallery: widget.onOpenGallery,
-                onToggleCompact: widget.onToggleCompactWindow,
+              ColoredBox(
+                color: Colors.white,
+                child: SafeArea(
+                  bottom: false,
+                  child: _HeaderBar(
+                    chat: _chat,
+                    services: widget.services,
+                    onOpenSettings: widget.onOpenSettings,
+                    onOpenGallery: widget.onOpenGallery,
+                    onToggleCompact: widget.onToggleCompactWindow,
+                  ),
+                ),
               ),
             if (!settings.isConfigured)
               _ConfigBanner(onTap: widget.onOpenSettings),
             Expanded(
-              child: messages.isEmpty
-                  ? _WelcomeView(
-                      configured: settings.isConfigured,
-                      onPick: (text) {
-                        _input.text = text;
-                        _send();
-                      },
-                      onOpenSettings: widget.onOpenSettings,
-                    )
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: EdgeInsets.fromLTRB(
-                        widget.compact ? 16 : 24,
-                        12,
-                        widget.compact ? 16 : 24,
-                        16,
-                      ),
-                      itemCount: messages.length,
-                      itemBuilder: (context, index) {
-                        final message = messages[index];
-                        return Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 780),
-                            child: MessageBubble(
-                              message: message,
-                              tagLabelOf: widget.services.tags.labelOf,
-                              showSemantic: settings.showSemanticPanel,
-                              onRetry: message.status == ChatStatus.failed
-                                  ? _chat.retryLast
-                                  : null,
+              // 点空白处 / 上下滑动消息列表都收起键盘：手机上输入框弹起来之后，
+              // 不该只有「发出去」一条回路。
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusScope.of(context).unfocus(),
+                child: messages.isEmpty
+                    ? _WelcomeView(
+                        configured: settings.isConfigured,
+                        onPick: (text) {
+                          _input.text = text;
+                          _send();
+                        },
+                        onOpenSettings: widget.onOpenSettings,
+                      )
+                    : ListView.builder(
+                        controller: _scroll,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.fromLTRB(
+                          widget.compact ? 16 : 24,
+                          12,
+                          widget.compact ? 16 : 24,
+                          16,
+                        ),
+                        itemCount: messages.length,
+                        itemBuilder: (context, index) {
+                          final message = messages[index];
+                          return Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 780),
+                              child: MessageBubble(
+                                message: message,
+                                tagLabelOf: widget.services.tags.labelOf,
+                                showSemantic: settings.showSemanticPanel,
+                                onRetry: message.status == ChatStatus.failed
+                                    ? _chat.retryLast
+                                    : null,
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
+                          );
+                        },
+                      ),
+              ),
             ),
             Padding(
               padding: EdgeInsets.fromLTRB(

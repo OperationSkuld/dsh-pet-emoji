@@ -84,6 +84,8 @@ class _ComposerState extends State<Composer> {
               minLines: 1,
               maxLines: widget.compact ? 4 : 7,
               textInputAction: TextInputAction.newline,
+              // 点输入框外面（消息区、标题栏都算）就收键盘，不必先发一条消息。
+              onTapOutside: (_) => _focusNode.unfocus(),
               style: const TextStyle(fontSize: 15, height: 1.5),
               decoration: InputDecoration(
                 isDense: true,

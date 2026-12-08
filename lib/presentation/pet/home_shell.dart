@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_services.dart';
 import '../../platform/pet_window_service.dart';
@@ -90,7 +91,9 @@ class _HomeShellState extends State<HomeShell> {
     final text = _miniInput.text.trim();
     if (text.isEmpty) return;
     _miniInput.clear();
-    setState(() => _tab = 0);
+    // 先收键盘再切页：不然切到对话页时键盘还压着半屏，看着像「没切过去」。
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_tab != 0) setState(() => _tab = 0);
     await widget.services.chat.send(text);
   }
 
@@ -122,55 +125,69 @@ class _HomeShellState extends State<HomeShell> {
           );
         }
 
-        return Scaffold(
-          body: IndexedStack(
-            index: _tab,
-            children: [
-              ChatPage(
-                services: widget.services,
-                onOpenSettings: _openSettings,
-                onOpenBalance: _openBalance,
-                onOpenGallery: _openGallery,
-                onToggleCompactWindow: widget.services.isDesktop
-                    ? _enterCompact
-                    : null,
-                compact: constraints.maxWidth < 520,
-              ),
-              _PetTab(
-                services: widget.services,
-                controller: _miniInput,
-                onSend: _sendFromPetTab,
-                onOpenBalance: _openBalance,
-                onOpenGallery: _openGallery,
-              ),
-            ],
+        // 移动端统一管住系统栏：状态栏透明、图标用深色，页面内容（白色标题栏 /
+        // 渐变桌宠页）一直铺到屏幕顶边，靠 SafeArea 把控件让到挖孔下面。
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: Colors.white,
+            systemNavigationBarIconBrightness: Brightness.dark,
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() => _tab = index),
-            height: 62,
-            backgroundColor: Colors.white,
-            indicatorColor: AppColors.primarySoft,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline_rounded, size: 20),
-                selectedIcon: Icon(
-                  Icons.chat_bubble_rounded,
-                  size: 20,
-                  color: AppColors.primary,
+          child: Scaffold(
+            body: IndexedStack(
+              index: _tab,
+              children: [
+                ChatPage(
+                  services: widget.services,
+                  onOpenSettings: _openSettings,
+                  onOpenBalance: _openBalance,
+                  onOpenGallery: _openGallery,
+                  onToggleCompactWindow: widget.services.isDesktop
+                      ? _enterCompact
+                      : null,
+                  compact: constraints.maxWidth < 520,
                 ),
-                label: '对话',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.pets_outlined, size: 20),
-                selectedIcon: Icon(
-                  Icons.pets_rounded,
-                  size: 20,
-                  color: AppColors.primary,
+                _PetTab(
+                  services: widget.services,
+                  controller: _miniInput,
+                  onSend: _sendFromPetTab,
+                  onOpenBalance: _openBalance,
+                  onOpenGallery: _openGallery,
                 ),
-                label: '桌宠',
-              ),
-            ],
+              ],
+            ),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (index) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                if (_tab != index) setState(() => _tab = index);
+              },
+              height: 62,
+              backgroundColor: Colors.white,
+              indicatorColor: AppColors.primarySoft,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                  selectedIcon: Icon(
+                    Icons.chat_bubble_rounded,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  label: '对话',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.pets_outlined, size: 20),
+                  selectedIcon: Icon(
+                    Icons.pets_rounded,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  label: '桌宠',
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -197,11 +214,14 @@ class _PetTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(gradient: AppColors.stageGradient),
+      // 渐变铺到屏幕最顶边，控件让到刘海/挖孔下面；minimum 兜住没有 padding
+      // 的机型，免得标题行贴着状态栏。
       child: SafeArea(
+        minimum: const EdgeInsets.only(top: 6),
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Row(
                 children: [
                   const Text(
@@ -221,16 +241,21 @@ class _PetTab extends StatelessWidget {
             ),
             Expanded(
               // 和桌面小窗一致：舞台整体等比缩放，装不下就缩，不滚动。
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: PetStage(
-                    pet: services.pet,
-                    tags: services.tags,
-                    zoom: services.settings.normalizedPetZoom,
-                    onBalance: onOpenBalance,
-                    onGallery: onOpenGallery,
+              // 点舞台空白处也收键盘——手机上没有「点外面」的空白，容易卡住。
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: PetStage(
+                      pet: services.pet,
+                      tags: services.tags,
+                      zoom: services.settings.normalizedPetZoom,
+                      onBalance: onOpenBalance,
+                      onGallery: onOpenGallery,
+                    ),
                   ),
                 ),
               ),
@@ -251,6 +276,8 @@ class _PetTab extends StatelessWidget {
                         controller: controller,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => onSend(),
+                        onTapOutside: (_) =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
                         decoration: const InputDecoration(
                           isDense: true,
                           filled: false,

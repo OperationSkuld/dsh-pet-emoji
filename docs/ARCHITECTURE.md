@@ -122,6 +122,19 @@ score = Σ(语义分[tag] × 契合度[tag] × 氛围系数[tag])    氛围系�
   版本上会退化为不透明窗口，此时请切回「圆角卡片」。真正的透明桌宠需要接入
   `flutter_acrylic` 或改用 Web overlay，本仓库不默认引入。
 
+## 移动端
+
+- **安全区谁吃**：窄屏外壳只在底部交给 `NavigationBar`（它内部自带 `SafeArea`），
+  顶部由各页自己处理——对话页的标题栏用 `SafeArea(bottom: false)` 包住，白底铺到
+  屏幕顶边、内容让到挖孔下面；桌宠页让渐变满铺，`SafeArea(minimum: top 6)` 只挪控件。
+  桌面端 `padding` 为 0，同一份代码等于没加。
+- **系统栏**：窄屏外壳用 `AnnotatedRegion<SystemUiOverlayStyle>` 统一声明「状态栏透明 +
+  深色图标」，否则 Android 15 的强制沉浸式下，浅色页面上会出现看不见的状态栏图标。
+- **键盘**：输入框一律带 `onTapOutside` 释放焦点；消息列表 `keyboardDismissBehavior:
+  onDrag`，下滑即收；切页签前 `unfocus`。手机上不能只有「发出去」一条收起键盘的路。
+- **页签联动**：桌宠页的迷你输入框发完消息先收键盘、再切到「对话」页签，回复是流式的，
+  留在桌宠页只能看到一句气泡。
+
 ## 安全边界
 
 - **API Key 存在 SharedPreferences（明文）**。这是有意的取舍：不引入
