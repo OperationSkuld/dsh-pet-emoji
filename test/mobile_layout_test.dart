@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 移动端（390×844 刘海屏）的三条硬约束：
 /// 1. 顶部控件不能钻到刘海底下；
-/// 2. 桌宠页发完消息必须切回对话页，并且收掉键盘；
+/// 2. 桌宠页发完消息留在桌宠页（回复以气泡形式冒在角色头顶），只收键盘；
 /// 3. 输入框弹起后，点空白处就能收，不必先发一条。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,10 +41,7 @@ void main() {
     return services;
   }
 
-  Future<void> tearDown(
-    WidgetTester tester,
-    AppServices services,
-  ) async {
+  Future<void> tearDown(WidgetTester tester, AppServices services) async {
     await tester.pumpWidget(const SizedBox.shrink());
     services.dispose();
     tester.view.resetPhysicalSize();
@@ -58,11 +55,7 @@ void main() {
 
     // 对话页标题栏：品牌名在刘海下方
     final chatTitle = tester.getRect(find.text('大肥鱼').first);
-    expect(
-      chatTitle.top,
-      greaterThanOrEqualTo(notch),
-      reason: '标题栏被状态栏/挖孔压住了',
-    );
+    expect(chatTitle.top, greaterThanOrEqualTo(notch), reason: '标题栏被状态栏/挖孔压住了');
 
     // 页签栏自己吃底部安全区：文字要落在小白条上方
     final navLabel = tester.getRect(find.text('对话'));
@@ -76,11 +69,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final petTitle = tester.getRect(find.text('大肥鱼').last);
-    expect(
-      petTitle.top,
-      greaterThanOrEqualTo(notch),
-      reason: '桌宠页标题行被刘海压住',
-    );
+    expect(petTitle.top, greaterThanOrEqualTo(notch), reason: '桌宠页标题行被刘海压住');
 
     // 舞台（角色所在区域）也不该顶到刘海
     final stage = tester.getRect(find.byType(FittedBox).last);
@@ -89,7 +78,7 @@ void main() {
     await tearDown(tester, services);
   });
 
-  testWidgets('桌宠页发消息：切回对话页并收起键盘', (tester) async {
+  testWidgets('桌宠页发消息：留在桌宠页，回复冒在头顶气泡', (tester) async {
     final services = await pumpMobile(tester);
 
     await tester.tap(find.text('桌宠'));
@@ -106,11 +95,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(nav.selectedIndex, 0, reason: '发完消息应该切回对话页');
+    expect(nav.selectedIndex, 1, reason: '发完消息应留在桌宠页，不该把角色藏到别的页签后面');
     expect(
-      tester.widget<TextField>(petInput).focusNode?.hasFocus,
+      find.text('先把 API Key 填给我吧～'),
+      findsOneWidget,
+      reason: '回复应冒在角色的头顶气泡上（未配置 Key 时就是这句提示）',
+    );
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).last)
+          .focusNode
+          .hasFocus,
       isFalse,
-      reason: '切页时应把输入焦点放掉，否则键盘会一直压着对话页',
+      reason: '发送后要收键盘，否则气泡和角色都被压掉大半',
     );
 
     await tearDown(tester, services);
@@ -135,7 +132,7 @@ void main() {
     await tearDown(tester, services);
   });
 
-  testWidgets('键盘弹起时在桌宠页发送，仍然切得回对话页', (tester) async {
+  testWidgets('键盘弹起时在桌宠页发送，仍留在桌宠页且不溢出', (tester) async {
     final services = await pumpMobile(tester);
 
     await tester.tap(find.text('桌宠'));
@@ -162,7 +159,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(nav.selectedIndex, 0);
+    expect(nav.selectedIndex, 1, reason: '发完消息应留在桌宠页');
+    expect(tester.takeException(), isNull);
 
     await tearDown(tester, services);
   });

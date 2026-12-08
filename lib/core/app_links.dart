@@ -7,7 +7,7 @@ library;
 
 const String kAppName = '大肥鱼桌宠';
 const String kAppNameEn = 'DSH Pet Emoji';
-const String kVersion = '1.2.4';
+const String kVersion = '1.2.6';
 
 /// 应用内的品牌图（标题栏 logo、欢迎页图标）。
 ///

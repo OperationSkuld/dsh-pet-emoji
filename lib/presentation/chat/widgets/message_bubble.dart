@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/app_links.dart';
 import '../../../data/models/chat_message.dart';
 import '../../../data/models/semantic_profile.dart';
 import '../../theme/app_theme.dart';
@@ -130,21 +131,44 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
+/// 助手头像：与标题栏、欢迎页、三端启动图标同一张品牌图，
+/// 让「大肥鱼」在应用里始终是同一个形象（不再是 🐳 这个通用 emoji）。
 class _AssistantAvatar extends StatelessWidget {
   const _AssistantAvatar();
+
+  /// 品牌图是整只立绘，按 30px 铺满时脸只占十来个像素，糊成一团。
+  /// 头像只取上半身（约 57% 高度）——用放大 + 顶部对齐代替裁图，
+  /// 布局尺寸仍是 30×30，超出的下半身由外层 [ClipRRect] 裁掉。
+  static const double _cropScale = 1.75;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 30,
       height: 30,
+      padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
         color: AppColors.primarySoft,
         borderRadius: BorderRadius.circular(9),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.16)),
       ),
-      alignment: Alignment.center,
-      child: const Text('🐳', style: TextStyle(fontSize: 15)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Transform.scale(
+          scale: _cropScale,
+          alignment: Alignment.topCenter,
+          filterQuality: FilterQuality.medium,
+          child: Image.asset(
+            kBrandIconPath,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            semanticLabel: '大肥鱼',
+            // 资源缺失时退回旧 emoji，别让气泡左边空一块
+            errorBuilder: (context, error, stack) =>
+                const Center(child: Text('🐳', style: TextStyle(fontSize: 15))),
+          ),
+        ),
+      ),
     );
   }
 }

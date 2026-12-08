@@ -91,9 +91,10 @@ class _HomeShellState extends State<HomeShell> {
     final text = _miniInput.text.trim();
     if (text.isEmpty) return;
     _miniInput.clear();
-    // 先收键盘再切页：不然切到对话页时键盘还压着半屏，看着像「没切过去」。
+    // 发完就留在桌宠页：回复直接以气泡冒在角色头顶，用户能同时看到
+    // 表情动作和那句话。切到对话页会把「桌宠」这件产品本身藏起来。
+    // 键盘仍然要收，不然气泡和角色被键盘压掉大半。
     FocusManager.instance.primaryFocus?.unfocus();
-    if (_tab != 0) setState(() => _tab = 0);
     await widget.services.chat.send(text);
   }
 
